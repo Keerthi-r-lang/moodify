@@ -1,0 +1,296 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Moodify — Detect Mood & Play Music</title>
+
+  <!-- Combined CSS -->
+  <style>
+    :root{
+      --bg1:#0f172a;
+      --glass: rgba(255,255,255,0.06);
+      --accent: #7c3aed;
+      --muted: rgba(255,255,255,0.75);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background: linear-gradient(135deg,var(--bg1) 0%, #08203a 100%);
+      color:#fff;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:32px;
+    }
+
+    .card{
+      width:100%;
+      max-width:960px;
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:14px;
+      padding:22px;
+      box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+      display:grid;
+      grid-template-columns: 420px 1fr;
+      gap:20px;
+      align-items:start;
+    }
+
+    header.hdr{
+      grid-column: 1 / -1;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+      margin-bottom:6px;
+    }
+    .title {
+      display:flex;
+      flex-direction:column;
+    }
+    .title h1{
+      margin:0;
+      font-size:22px;
+      letter-spacing:0.2px;
+    }
+    .title p{margin:4px 0 0; color:var(--muted); font-size:13px}
+
+    /* video container */
+    .camera-wrap{
+      background:var(--glass);
+      border-radius:10px;
+      padding:10px;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      align-items:center;
+    }
+    video#camera{
+      width:100%;
+      height:300px;
+      border-radius:8px;
+      background:#000;
+      object-fit:cover;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+    }
+
+    .controls{
+      display:flex;
+      gap:8px;
+      width:100%;
+      justify-content:center;
+      margin-top:6px;
+    }
+    button.btn {
+      background:linear-gradient(180deg,var(--accent), #5b21b6);
+      border:none;
+      padding:10px 14px;
+      color:white;
+      border-radius:10px;
+      cursor:pointer;
+      font-weight:600;
+      box-shadow:0 6px 18px rgba(124,58,237,0.18);
+      transition:transform .12s ease, box-shadow .12s ease;
+    }
+    button.btn:active{ transform:translateY(1px) }
+    button.secondary{
+      background:transparent;
+      border:1px solid rgba(255,255,255,0.08);
+      color:var(--muted);
+    }
+
+    /* right column (results) */
+    .results{
+      padding:12px;
+      border-radius:10px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));
+      min-height:300px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .mood-badge{
+      display:inline-flex;
+      gap:10px;
+      align-items:center;
+      padding:8px 12px;
+      border-radius:999px;
+      background:rgba(255,255,255,0.03);
+      width:max-content;
+      font-weight:700;
+    }
+    .mood-badge .emoji{ font-size:20px }
+
+    .meta{
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    .thumb {
+      width:220px;
+      height:140px;
+      border-radius:8px;
+      object-fit:cover;
+      border: 1px solid rgba(255,255,255,0.04);
+      background:#000;
+    }
+
+    iframe.playlist {
+      width:100%;
+      height:360px;
+      border-radius:8px;
+      border:none;
+      background:transparent;
+    }
+
+    .muted {
+      color:var(--muted);
+      font-size:13px;
+    }
+
+    /* responsive */
+    @media (max-width:880px){
+      .card{grid-template-columns: 1fr; padding:16px}
+      video#camera{height:240px}
+      iframe.playlist{height:260px}
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <header class="hdr">
+      <div class="title">
+        <h1>Moodify</h1>
+        <p>Detect your mood from camera and play matching Spotify playlists</p>
+      </div>
+
+      <div style="text-align:right">
+        <div class="muted">Demo • Django + Spotify API</div>
+      </div>
+    </header>
+
+    <!-- LEFT: Camera & capture form -->
+    <div class="camera-wrap">
+      <!-- video preview -->
+      <video id="camera" autoplay playsinline></video>
+
+      <!-- form that will POST the base64 image to /detect/ -->
+      <form id="captureForm" action="/detect/" method="POST" style="width:100%;display:flex;flex-direction:column;align-items:center;">
+        {% csrf_token %}
+        <!-- hidden field: base64 image data -->
+        <input type="hidden" name="image" id="imageInput" value="" />
+        <div class="controls">
+          <button type="button" class="btn" id="detectBtn">Detect Mood</button>
+          <button type="button" class="btn secondary" id="resetBtn">Reset</button>
+        </div>
+        <div style="margin-top:8px; color:var(--muted); font-size:13px;">
+          Allow camera access when prompted. This demo captures one frame and sends it to the server.
+        </div>
+      </form>
+    </div>
+
+    <!-- RIGHT: Results -->
+    <div class="results">
+      <!-- If your Django view rendered context variables, display them -->
+      {% if mood %}
+      <div>
+        <div class="mood-badge">
+          <span class="emoji">
+            {% if mood|lower == 'happy' %}😄{% elif mood|lower == 'sad' %}😢{% elif mood|lower == 'angry' %}😠{% else %}😐{% endif %}
+          </span>
+          <span>{{ mood|title }}</span>
+        </div>
+        <div class="meta" style="margin-top:6px">Confidence: {{ confidence }}%</div>
+      </div>
+
+      <div style="display:flex;gap:16px;align-items:center;margin-top:8px">
+        {% if image_data %}
+          <img class="thumb" src="data:image/jpeg;base64,{{ image_data }}" alt="captured face">
+        {% endif %}
+        <div style="flex:1">
+          <div class="muted">Spotify playlist for detected mood</div>
+          {% if playlist_url %}
+            <!-- show embed if playlist url is available -->
+            <div style="margin-top:10px">
+              <!-- We embed the playlist in an iframe. Many Spotify playlist links support embedding. -->
+              <iframe
+  class="playlist"
+  src="https://open.spotify.com/embed/playlist/{{ playlist_id }}"
+  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture">
+</iframe>
+
+            </div>
+          {% else %}
+            <div class="muted">No playlist available</div>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <!-- initial empty state -->
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div style="font-weight:700; font-size:18px">Ready to detect your mood</div>
+        <div class="muted">Click <strong>Detect Mood</strong>. A single frame will be captured and sent to the server (no camera stream is stored).</div>
+        <div style="margin-top:12px">
+          <div class="muted">Tip: use a well-lit face and center yourself inside the camera view for best results.</div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Combined JS -->
+  <script>
+    (function(){
+      const video = document.getElementById('camera');
+      const detectBtn = document.getElementById('detectBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const imageInput = document.getElementById('imageInput');
+      const form = document.getElementById('captureForm');
+
+      // request webcam
+      async function startCamera(){
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({video: { facingMode: "user" }, audio: false});
+          video.srcObject = stream;
+        } catch (err) {
+          alert('Cannot access camera: ' + err.message + '\nYou can still upload an image if you add that feature.');
+        }
+      }
+      startCamera();
+
+      function captureFrameAsDataURL() {
+        const canvas = document.createElement('canvas');
+        // some browsers report videoWidth as 0 before playing; fallback to 640x480
+        const w = video.videoWidth || 640;
+        const h = video.videoHeight || 480;
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', 0.85); // base64 jpeg
+      }
+
+      detectBtn.addEventListener('click', function(){
+        detectBtn.disabled = true;
+        detectBtn.innerText = 'Detecting...';
+
+        // capture and submit using hidden input + normal POST (so Django can render the response)
+        const dataUrl = captureFrameAsDataURL();
+        imageInput.value = dataUrl;
+
+        // submit the form — this will send POST to /detect/
+        form.submit();
+      });
+
+      resetBtn.addEventListener('click', function(){
+        // simply reload to reset page state (or you can implement JS-only resets)
+        window.location.href = '/';
+      });
+    })();
+  </script>
+</body>
+</html>
